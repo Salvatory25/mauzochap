@@ -1262,11 +1262,11 @@ export function detectFastPathToolIntent(
     };
   }
 
-  // 9. Direct Sales Questions (today, yesterday, this week, this month)
+  // 9. Direct Sales Questions (today, yesterday, this week, last week, this month, last month, this year)
   if (
-    /\b(sold|sales|revenue)\b/.test(q) ||
-    /\b(nimeuza|mauzo|mapato)\b/.test(q) ||
-    /^\s*(na\s+jana\s+je\??|what\s+about\s+yesterday\??)\s*$/.test(q)
+    /\b(sold|sales|revenue|orders|transactions|earning|made\s+today)\b/.test(q) ||
+    /\b(nimeuza|mauzo|mapato|miamala)\b/.test(q) ||
+    /^\s*(na\s+jana\s+je\??|what\s+about\s+yesterday\??|how\s+about\s+yesterday\??|jana\s+je\??)\s*$/.test(q)
   ) {
     if (/\b(yesterday|jana)\b/.test(q)) {
       return {
@@ -1274,24 +1274,40 @@ export function detectFastPathToolIntent(
         args: { start_date: refDates.yesterday, end_date: refDates.yesterday },
       };
     }
-    if (/\b(this\s+week|wiki\s+hii)\b/.test(q)) {
+    if (/\b(last\s+week|wiki\s+iliyopita)\b/.test(q)) {
+      return {
+        toolName: "get_sales_summary",
+        args: { start_date: refDates.lastWeekStart, end_date: refDates.lastWeekEnd },
+      };
+    }
+    if (/\b(this\s+week|wiki\s+hii|weekly)\b/.test(q)) {
       return {
         toolName: "get_sales_summary",
         args: { start_date: refDates.thisWeekStart, end_date: refDates.today },
       };
     }
-    if (/\b(this\s+month|mwezi\s+huu)\b/.test(q)) {
+    if (/\b(last\s+month|mwezi\s+uliopita)\b/.test(q)) {
+      return {
+        toolName: "get_sales_summary",
+        args: { start_date: refDates.lastMonthStart, end_date: refDates.lastMonthEnd },
+      };
+    }
+    if (/\b(this\s+month|mwezi\s+huu|monthly)\b/.test(q)) {
       return {
         toolName: "get_sales_summary",
         args: { start_date: refDates.thisMonthStart, end_date: refDates.today },
       };
     }
-    if (/\b(today|leo)\b/.test(q)) {
+    if (/\b(this\s+year|mwaka\s+huu|annual|yearly)\b/.test(q)) {
       return {
         toolName: "get_sales_summary",
-        args: { start_date: refDates.today, end_date: refDates.today },
+        args: { start_date: refDates.thisYearStart, end_date: refDates.today },
       };
     }
+    return {
+      toolName: "get_sales_summary",
+      args: { start_date: refDates.today, end_date: refDates.today },
+    };
   }
 
   return null;
