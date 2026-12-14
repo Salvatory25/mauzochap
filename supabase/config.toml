@@ -1,1 +1,5 @@
 project_id = "rcinghijelhlehfycjka"
+
+[functions.mauzo-ai]
+verify_jwt = false
+
