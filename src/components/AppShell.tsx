@@ -27,6 +27,7 @@ import {
   Sparkles,
   MessageSquare,
   BookOpen,
+  Bot,
   X,
   ArrowLeft,
 } from "lucide-react";
@@ -65,6 +66,7 @@ const SUPPORT_AUDITED_MODULES: Record<string, string> = {
   "/users": "users",
   "/locations": "locations",
   "/tools": "tools",
+  "/mauzo-ai": "mauzo_ai",
   "/settings": "settings",
 };
 
@@ -438,6 +440,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ? [{ to: "/super-admin", icon: ArrowLeft, label: "Return to Super Admin" }]
       : []),
     { to: "/dashboard", icon: LayoutDashboard, label: t("dashboard") },
+    { to: "/mauzo-ai", icon: Bot, label: t("mauzoAi") },
     { to: "/pos", icon: ShoppingCart, label: t("pos") },
     { to: "/products", icon: Boxes, label: t("products") },
     { to: "/inventory", icon: ClipboardList, label: t("inventory") },
