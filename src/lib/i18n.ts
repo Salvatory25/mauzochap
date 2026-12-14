@@ -160,6 +160,7 @@ export const dict = {
   repDesc: { en: "Daily, weekly, monthly performance.", sw: "Mwenendo wa mauzo kila siku, wiki, na mwezi." },
   roleTitle: { en: "Role-based access", sw: "Nafasi za Kazi" },
   roleDesc: { en: "Admin, Manager, Cashier — secure.", sw: "Admin, Meneja, Cashier — salama na uhakika." },
+  mauzoAi: { en: "MAUZO AI", sw: "MAUZO AI" },
   footerText: { en: "MauzoChap. Made for African businesses.", sw: "MauzoChap. Imetengenezwa kwa ajili ya biashara za Afrika." },
 } as const;
 

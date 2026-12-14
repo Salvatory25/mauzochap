@@ -1,0 +1,14 @@
+-- =============================================================================
+-- MANUAL ROLLBACK SCRIPT FOR MAUZO AI (DO NOT RUN AUTOMATICALLY)
+-- Removes only the additive MAUZO AI tables, policies, triggers, and RPCs.
+-- Zero existing MauzoChap POS tables, sales, inventory, or users are affected.
+-- =============================================================================
+
+DROP FUNCTION IF EXISTS public.get_mauzo_ai_quota_status();
+
+DROP TABLE IF EXISTS public.ai_usage_logs;
+DROP TABLE IF EXISTS public.ai_messages;
+DROP TABLE IF EXISTS public.ai_conversations;
+DROP TABLE IF EXISTS public.ai_business_quotas;
+
+DROP FUNCTION IF EXISTS public.touch_mauzo_ai_updated_at();
