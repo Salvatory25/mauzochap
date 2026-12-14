@@ -201,6 +201,7 @@ export async function sendMauzoAiMessage(params: {
   message: string;
   conversationId?: string | null;
   branchId?: string | null;
+  isRetry?: boolean;
 }): Promise<SendMauzoAiResponse> {
   const { data: sessionData } = await supabase.auth.getSession();
   if (!sessionData?.session?.access_token) {
@@ -212,12 +213,17 @@ export async function sendMauzoAiMessage(params: {
     };
   }
 
+  const bodyPayload: Record<string, unknown> = {
+    message: params.message,
+    conversationId: params.conversationId ?? null,
+    branchId: params.branchId ?? null,
+  };
+  if (params.isRetry) {
+    bodyPayload.isRetry = true;
+  }
+
   const { data, error } = await supabase.functions.invoke("mauzo-ai", {
-    body: {
-      message: params.message,
-      conversationId: params.conversationId ?? null,
-      branchId: params.branchId ?? null,
-    },
+    body: bodyPayload,
   });
 
   if (error) {

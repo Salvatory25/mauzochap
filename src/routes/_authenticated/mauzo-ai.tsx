@@ -106,6 +106,7 @@ export function MauzoAiPage() {
   const [messages, setMessages] = useState<MauzoAiMessage[]>([]);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isLoadingThread, setIsLoadingThread] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -130,6 +131,17 @@ export function MauzoAiPage() {
     enabled: Boolean(business?.id),
     queryFn: fetchMauzoAiQuotaStatus,
   });
+
+  useEffect(() => {
+    if (!isSending) {
+      setElapsedSeconds(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setElapsedSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isSending]);
 
   useEffect(() => {
     if (typeof messagesEndRef.current?.scrollIntoView === "function") {
@@ -187,7 +199,7 @@ export function MauzoAiPage() {
   }, [activeConversationId, business?.id, pendingDeleteId, qc]);
 
   const submitPrompt = useCallback(
-    async (rawPrompt: string) => {
+    async (rawPrompt: string, options?: { isRetry?: boolean }) => {
       const trimmed = rawPrompt.trim();
       if (!trimmed || sendingGuardRef.current) return;
 
@@ -196,9 +208,12 @@ export function MauzoAiPage() {
         return;
       }
 
+      const isRetry = options?.isRetry === true;
       sendingGuardRef.current = true;
       setIsSending(true);
-      setInput("");
+      if (!isRetry) {
+        setInput("");
+      }
 
       const optimisticUserMsg: MauzoAiMessage = {
         id: `local-user-${Date.now()}`,
@@ -207,16 +222,21 @@ export function MauzoAiPage() {
         created_at: new Date().toISOString(),
       };
 
-      setMessages((prev) => [
-        ...prev.filter((m) => !(m.isError && m.retryPrompt === trimmed)),
-        optimisticUserMsg,
-      ]);
+      setMessages((prev) => {
+        const cleaned = prev.filter((m) => !(m.isError && m.retryPrompt === trimmed));
+        const lastMsg = cleaned[cleaned.length - 1];
+        if (isRetry && lastMsg?.role === "user" && lastMsg.content.trim() === trimmed) {
+          return cleaned;
+        }
+        return [...cleaned, optimisticUserMsg];
+      });
 
       try {
         const result = await sendMauzoAiMessage({
           message: trimmed,
           conversationId: activeConversationId,
           branchId,
+          isRetry,
         });
 
         if (!result.ok || !result.message) {
@@ -403,7 +423,7 @@ export function MauzoAiPage() {
                   <MauzoAiMessageBubble
                     key={msg.id}
                     message={msg}
-                    onRetry={(retryText) => void submitPrompt(retryText)}
+                    onRetry={(retryText) => void submitPrompt(retryText, { isRetry: true })}
                     isBusy={isSending}
                   />
                 ))}
@@ -417,6 +437,7 @@ export function MauzoAiPage() {
                       <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" />
                       <span className="text-xs sm:text-sm text-muted-foreground">
                         MAUZO AI inakagua taarifa halisi za duka lako... / Analyzing verified business data...
+                        {elapsedSeconds > 0 ? ` (${elapsedSeconds}s)` : ""}
                       </span>
                     </div>
                   </div>

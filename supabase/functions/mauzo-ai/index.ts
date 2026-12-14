@@ -17,6 +17,7 @@ import {
   computeTopProducts,
   DEFAULT_CURRENCY,
   DEFAULT_TIMEZONE,
+  detectFastPathToolIntent,
   detectLanguage,
   estimateGeminiCostUsd,
   evaluateQuotaLimits,
@@ -46,7 +47,7 @@ const corsHeaders = {
 
 const MAX_TOOL_ROUNDS = 4;
 const MAX_RESPONSE_CHARS = 12_000;
-const REQUEST_TIMEOUT_MS = 26_000;
+const REQUEST_TIMEOUT_MS = 45_000;
 
 function jsonResponse(body: Record<string, unknown>, status: number = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -1266,8 +1267,22 @@ function extractAssistantText(interaction: Record<string, unknown>): string {
     const rec = b as Record<string, unknown>;
     if (rec.type === "text" && typeof rec.text === "string" && rec.text.trim()) {
       texts.push(rec.text.trim());
-    } else if (rec.type === "model_output" && typeof rec.text === "string" && rec.text.trim()) {
-      texts.push(rec.text.trim());
+    } else if (rec.type === "model_output") {
+      if (typeof rec.text === "string" && rec.text.trim()) {
+        texts.push(rec.text.trim());
+      } else if (Array.isArray(rec.content)) {
+        for (const part of rec.content) {
+          if (
+            part &&
+            typeof part === "object" &&
+            (part as Record<string, unknown>).type === "text" &&
+            typeof (part as Record<string, unknown>).text === "string"
+          ) {
+            const t = ((part as Record<string, unknown>).text as string).trim();
+            if (t) texts.push(t);
+          }
+        }
+      }
     }
   }
 
@@ -1572,6 +1587,9 @@ Deno.serve(async (req: Request) => {
       : null;
   let priorHistoryTranscript = "";
 
+  const isRetryRequest = payload.isRetry === true;
+  let lastSavedUserText: string | null = null;
+
   if (conversationId) {
     const { data: existingConv, error: convErr } = await adminDb
       .from("ai_conversations")
@@ -1605,7 +1623,14 @@ Deno.serve(async (req: Request) => {
       .limit(8);
 
     if (priorMsgs && priorMsgs.length > 0) {
-      const chronological = [...priorMsgs].reverse();
+      if (priorMsgs[0].role === "user") {
+        lastSavedUserText = String(priorMsgs[0].content || "").trim();
+      }
+      const sliceForContext =
+        isRetryRequest && lastSavedUserText === userMessage
+          ? priorMsgs.slice(1)
+          : priorMsgs;
+      const chronological = [...sliceForContext].reverse();
       priorHistoryTranscript = chronological
         .map((m) =>
           `${m.role === "user" ? "Customer" : "MAUZO AI"}: ${String(m.content).slice(0, 900)}`,
@@ -1638,16 +1663,18 @@ Deno.serve(async (req: Request) => {
     conversationId = createdConv.id;
   }
 
-  // Persist user's prompt immediately under verified ownership
-  await adminDb.from("ai_messages").insert({
-    conversation_id: conversationId,
-    business_id: verifiedBusinessId,
-    user_id: user.id,
-    role: "user",
-    content: userMessage,
-  });
+  // Persist user's prompt under verified ownership (skip duplicate on explicit Retry)
+  if (!(isRetryRequest && lastSavedUserText === userMessage)) {
+    await adminDb.from("ai_messages").insert({
+      conversation_id: conversationId,
+      business_id: verifiedBusinessId,
+      user_id: user.id,
+      role: "user",
+      content: userMessage,
+    });
+  }
 
-  // 8. Execute Gemini (`gemini-3.8-flash`) Function-Calling Loop
+  // 8. Execute Gemini (`gemini-3.8-flash`, `thinking_level: "low"`) with 1-Turn BI Fast-Path
   const execCtx: AuthorizedExecutionContext = {
     adminDb,
     userId: user.id,
@@ -1662,14 +1689,41 @@ Deno.serve(async (req: Request) => {
     lang: detectedLang,
   };
 
-  const ai = new GoogleGenAI({ apiKey: geminiApiKey });
-  const systemInstruction = buildMauzoAiSystemInstruction(execCtx);
-  const contextualInput = priorHistoryTranscript
-    ? `Recent conversation context:\n${priorHistoryTranscript}\n\nCurrent user question:\n${userMessage}`
-    : userMessage;
-
   const toolsUsed: string[] = [];
   const structuredData: MauzoAiStructuredPayload = {};
+
+  // Fast-path pre-fetch for common merchant queries so Gemini answers in 1 turn (~2s)
+  let preFetchedContextBlock = "";
+  const fastPlan = detectFastPathToolIntent(userMessage, refDates, isFinancialAuthorized);
+  if (fastPlan) {
+    try {
+      const preResult = await executeApprovedTool(
+        execCtx,
+        fastPlan.toolName,
+        fastPlan.args,
+        structuredData,
+      );
+      if (preResult.ok !== false) {
+        toolsUsed.push(fastPlan.toolName);
+        preFetchedContextBlock = `\n\nVerified live database result from tool '${fastPlan.toolName}' (already executed for this request — answer directly using these exact figures without calling '${fastPlan.toolName}' again unless another distinct tool is required):\n${JSON.stringify(preResult)}`;
+      }
+    } catch {
+      // Non-fatal: Gemini can still invoke tools normally
+    }
+  }
+
+  const ai = new GoogleGenAI({ apiKey: geminiApiKey });
+  const systemInstruction = buildMauzoAiSystemInstruction(execCtx);
+  const baseInput = priorHistoryTranscript
+    ? `Recent conversation context:\n${priorHistoryTranscript}\n\nCurrent user question:\n${userMessage}`
+    : userMessage;
+  const contextualInput = `${baseInput}${preFetchedContextBlock}`;
+
+  // Use low-latency thinking_level on Gemini 3.8 Flash / Gemini 4 models for ~2-4s chat responses
+  const generationConfig = /flash-lite/i.test(configuredModel)
+    ? { thinking_level: "minimal" }
+    : { thinking_level: "low" };
+
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
   let finalReplyText = "";
@@ -1680,6 +1734,7 @@ Deno.serve(async (req: Request) => {
       ai.interactions.create({
         model: configuredModel,
         system_instruction: systemInstruction,
+        generation_config: generationConfig,
         tools: MAUZO_AI_TOOLS,
         input: contextualInput,
       } as unknown as Parameters<typeof ai.interactions.create>[0]),
@@ -1738,6 +1793,7 @@ Deno.serve(async (req: Request) => {
         ai.interactions.create({
           model: configuredModel,
           system_instruction: systemInstruction,
+          generation_config: generationConfig,
           tools: MAUZO_AI_TOOLS,
           previous_interaction_id: lastInteractionId ?? undefined,
           input: functionResults,
@@ -1764,45 +1820,66 @@ Deno.serve(async (req: Request) => {
       finalReplyText = `${finalReplyText.slice(0, MAX_RESPONSE_CHARS)}...`;
     }
   } catch (err) {
-    const errMsg = err instanceof Error ? err.message : String(err);
-    const isQuotaOrRate =
-      /429|quota|rate|resource_exhausted/i.test(errMsg);
-    const isTimeout = errMsg === "AI_TIMEOUT" || /timeout|aborted/i.test(errMsg);
-
-    await adminDb.from("ai_usage_logs").insert({
-      business_id: verifiedBusinessId,
-      user_id: user.id,
-      conversation_id: conversationId,
-      model: configuredModel,
-      request_chars: userMessage.length,
-      input_tokens: totalInputTokens,
-      output_tokens: totalOutputTokens,
-      total_tokens: totalInputTokens + totalOutputTokens,
-      tools_called: toolsUsed,
-      status: isQuotaOrRate ? "rate_limited" : "error",
-    });
-
-    const userSafeError = isTimeout
-      ? detectedLang === "sw"
-        ? "Ombi limechukua muda mrefu kuliko kawaida. Tafadhali bonyeza 'Jaribu Tena'."
-        : "The request took longer than expected. Please click 'Retry'."
-      : isQuotaOrRate
-        ? detectedLang === "sw"
-          ? "Huduma ya AI ina maombi mengi kwa sasa. Tafadhali subiri sekunde chache kisha ujaribu tena."
-          : "The AI service is temporarily busy. Please wait a few seconds and try again."
-        : detectedLang === "sw"
-          ? "Samahani, imeshindikana kuchakata jibu kwa sasa. Mauzo yako ya POS yako salama — tafadhali jaribu tena."
-          : "Sorry, MAUZO AI could not complete this request right now. Your POS operations are unaffected — please retry.";
-
-    return jsonResponse(
-      {
-        ok: false,
-        code: isTimeout ? "AI_TIMEOUT" : isQuotaOrRate ? "GEMINI_RATE_LIMIT" : "AI_PROVIDER_ERROR",
-        conversationId,
-        error: userSafeError,
-      },
-      isQuotaOrRate ? 429 : 502,
+    const hasVerifiedFallbackData = Boolean(
+      (structuredData.cards && structuredData.cards.length > 0) ||
+        (structuredData.tables && structuredData.tables.length > 0),
     );
+
+    if (hasVerifiedFallbackData) {
+      const bulletLines = (structuredData.cards ?? []).map(
+        (c) => `- **${c.label}:** ${c.value}${c.sublabel ? ` (${c.sublabel})` : ""}`,
+      );
+      finalReplyText =
+        detectedLang === "sw"
+          ? [
+              `Hapa kuna takwimu halisi zilizothibitishwa kutoka kwenye mfumo wako wa **${execCtx.businessName}**:`,
+              ...bulletLines,
+            ].join("\n")
+          : [
+              `Here are your verified live business figures for **${execCtx.businessName}**:`,
+              ...bulletLines,
+            ].join("\n");
+    } else {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      const isQuotaOrRate =
+        /429|quota|rate|resource_exhausted/i.test(errMsg);
+      const isTimeout = errMsg === "AI_TIMEOUT" || /timeout|aborted/i.test(errMsg);
+
+      await adminDb.from("ai_usage_logs").insert({
+        business_id: verifiedBusinessId,
+        user_id: user.id,
+        conversation_id: conversationId,
+        model: configuredModel,
+        request_chars: userMessage.length,
+        input_tokens: totalInputTokens,
+        output_tokens: totalOutputTokens,
+        total_tokens: totalInputTokens + totalOutputTokens,
+        tools_called: toolsUsed,
+        status: isQuotaOrRate ? "rate_limited" : "error",
+      });
+
+      const userSafeError = isTimeout
+        ? detectedLang === "sw"
+          ? "Ombi limechukua muda mrefu kuliko kawaida. Tafadhali bonyeza 'Jaribu Tena'."
+          : "The request took longer than expected. Please click 'Retry'."
+        : isQuotaOrRate
+          ? detectedLang === "sw"
+            ? "Huduma ya AI ina maombi mengi kwa sasa. Tafadhali subiri sekunde chache kisha ujaribu tena."
+            : "The AI service is temporarily busy. Please wait a few seconds and try again."
+          : detectedLang === "sw"
+            ? "Samahani, imeshindikana kuchakata jibu kwa sasa. Mauzo yako ya POS yako salama — tafadhali jaribu tena."
+            : "Sorry, MAUZO AI could not complete this request right now. Your POS operations are unaffected — please retry.";
+
+      return jsonResponse(
+        {
+          ok: false,
+          code: isTimeout ? "AI_TIMEOUT" : isQuotaOrRate ? "GEMINI_RATE_LIMIT" : "AI_PROVIDER_ERROR",
+          conversationId,
+          error: userSafeError,
+        },
+        isQuotaOrRate ? 429 : 502,
+      );
+    }
   }
 
   // 9. Persist Verified Assistant Response & Usage Audit Log

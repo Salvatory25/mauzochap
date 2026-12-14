@@ -1125,3 +1125,175 @@ export function buildConversationTitle(firstPrompt: string): string {
   if (!cleaned) return "Mazungumzo Mapya";
   return cleaned.length <= 54 ? cleaned : `${cleaned.slice(0, 51)}...`;
 }
+
+export interface FastPathToolPlan {
+  toolName: MauzoAiToolName;
+  args: Record<string, unknown>;
+}
+
+/**
+ * Deterministic server-side intent pre-fetcher for high-frequency merchant questions.
+ * Pre-executing the matching approved read-only tool before calling Gemini allows
+ * Gemini 3.8 Flash (`thinking_level: "low"`) to answer in a SINGLE turn (~2s) instead
+ * of two sequential LLM round-trips, while keeping all RBAC & tenant checks identical.
+ */
+export function detectFastPathToolIntent(
+  prompt: string,
+  refDates: ReturnType<typeof getReferenceDates>,
+  isFinancialAuthorized: boolean,
+): FastPathToolPlan | null {
+  const q = prompt.toLowerCase().trim();
+
+  // 1. Low stock / Restocking / Out of stock
+  if (
+    /\b(restock(?:ing)?|low[\s-]?stock|out[\s-]?of[\s-]?stock|running\s+out|need\s+to\s+order)\b/.test(q) ||
+    /\b(zimekaribia\s+kuisha|zinakaribia\s+kuisha|zimeisha|kuongez(?:w)?a\s+stoo|kuagiza)\b/.test(q)
+  ) {
+    return { toolName: "get_low_stock_products", args: { limit: 15 } };
+  }
+
+  // 2. Slow-moving / Dead stock / Overall inventory summary
+  if (
+    /\b(slow[\s-]?moving|not\s+sold|dead\s+stock|inventory\s+summary|stock\s+value|inventory\s+value)\b/.test(q) ||
+    /\b(haziuziki|hazijauzika|muhtasari\s+wa\s+stoo|thamani\s+ya\s+stoo)\b/.test(q)
+  ) {
+    return { toolName: "get_inventory_summary", args: { slow_moving_days: 30 } };
+  }
+
+  // 3. Best-selling / Top products
+  if (
+    /\b(best[\s-]?selling|top\s+products|selling\s+best|most\s+sold|most\s+profitable\s+product)\b/.test(q) ||
+    /\b(bidhaa\s+zinazouzika|bidhaa\s+bora|zinazoongoza|zinanipa\s+faida\s+kubwa)\b/.test(q)
+  ) {
+    const wantsProfit = /profit|faida/.test(q) && isFinancialAuthorized;
+    return {
+      toolName: "get_top_products",
+      args: {
+        start_date: refDates.last30DaysStart,
+        end_date: refDates.today,
+        sort_by: wantsProfit ? "gross_profit" : "revenue",
+        limit: 10,
+      },
+    };
+  }
+
+  // 4. Customer debts / Payables (Manager/Owner only)
+  if (
+    isFinancialAuthorized &&
+    (/\b(debt|debts|owe|owing|receivable|unpaid\s+invoice)\b/.test(q) ||
+      /\b(madeni|deni|wanaodaiwa|wadaiwa)\b/.test(q))
+  ) {
+    return { toolName: "get_debt_summary", args: { limit: 12 } };
+  }
+
+  // 5. Expenses (Manager/Owner only)
+  if (
+    isFinancialAuthorized &&
+    (/\b(expense|expenses|spending|operating\s+cost)\b/.test(q) || /\b(matumizi|gharama)\b/.test(q)) &&
+    !/\b(profit|faida|report|muhtasari)\b/.test(q)
+  ) {
+    const isToday = /\b(today|leo)\b/.test(q);
+    return {
+      toolName: "get_expense_summary",
+      args: {
+        start_date: isToday ? refDates.today : refDates.thisMonthStart,
+        end_date: refDates.today,
+      },
+    };
+  }
+
+  // 6. Profit / Faida (Manager/Owner only)
+  if (
+    isFinancialAuthorized &&
+    (/\b(profit|gross\s+profit|net\s+profit|margin)\b/.test(q) || /\b(faida|hasara)\b/.test(q))
+  ) {
+    const isToday = /\b(today|leo)\b/.test(q);
+    const isWeek = /\b(week|wiki)\b/.test(q);
+    const start = isToday
+      ? refDates.today
+      : isWeek
+        ? refDates.thisWeekStart
+        : refDates.thisMonthStart;
+    return {
+      toolName: "get_profit_summary",
+      args: { start_date: start, end_date: refDates.today },
+    };
+  }
+
+  // 7. Holistic Business Report / Summary
+  if (
+    /\b(business\s+report|business\s+summary|performance|how\s+is\s+my\s+business)\b/.test(q) ||
+    /\b(muhtasari\s+wa\s+biashara|biashara\s+imeendaje|ripoti\s+ya\s+biashara)\b/.test(q)
+  ) {
+    const isToday = /\b(today|leo)\b/.test(q);
+    const isMonth = /\b(month|mwezi)\b/.test(q);
+    const start = isToday
+      ? refDates.today
+      : isMonth
+        ? refDates.thisMonthStart
+        : refDates.thisWeekStart;
+    return {
+      toolName: "get_business_performance",
+      args: { start_date: start, end_date: refDates.today },
+    };
+  }
+
+  // 8. Period Comparisons (today vs yesterday, this month vs last month)
+  if (/\b(compare|linganisha)\b/.test(q)) {
+    if (/\b(month|mwezi)\b/.test(q)) {
+      return {
+        toolName: "compare_sales_periods",
+        args: {
+          period_a_start: refDates.thisMonthStart,
+          period_a_end: refDates.today,
+          period_b_start: refDates.lastMonthStart,
+          period_b_end: refDates.lastMonthEnd,
+        },
+      };
+    }
+    return {
+      toolName: "compare_sales_periods",
+      args: {
+        period_a_start: refDates.today,
+        period_a_end: refDates.today,
+        period_b_start: refDates.yesterday,
+        period_b_end: refDates.yesterday,
+      },
+    };
+  }
+
+  // 9. Direct Sales Questions (today, yesterday, this week, this month)
+  if (
+    /\b(sold|sales|revenue)\b/.test(q) ||
+    /\b(nimeuza|mauzo|mapato)\b/.test(q) ||
+    /^\s*(na\s+jana\s+je\??|what\s+about\s+yesterday\??)\s*$/.test(q)
+  ) {
+    if (/\b(yesterday|jana)\b/.test(q)) {
+      return {
+        toolName: "get_sales_summary",
+        args: { start_date: refDates.yesterday, end_date: refDates.yesterday },
+      };
+    }
+    if (/\b(this\s+week|wiki\s+hii)\b/.test(q)) {
+      return {
+        toolName: "get_sales_summary",
+        args: { start_date: refDates.thisWeekStart, end_date: refDates.today },
+      };
+    }
+    if (/\b(this\s+month|mwezi\s+huu)\b/.test(q)) {
+      return {
+        toolName: "get_sales_summary",
+        args: { start_date: refDates.thisMonthStart, end_date: refDates.today },
+      };
+    }
+    if (/\b(today|leo)\b/.test(q)) {
+      return {
+        toolName: "get_sales_summary",
+        args: { start_date: refDates.today, end_date: refDates.today },
+      };
+    }
+  }
+
+  return null;
+}
+

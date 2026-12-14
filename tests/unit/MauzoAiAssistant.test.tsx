@@ -16,9 +16,11 @@ import {
   computeSalesComparison,
   computeSalesSummary,
   computeTopProducts,
+  detectFastPathToolIntent,
   detectLanguage,
   estimateGeminiCostUsd,
   evaluateQuotaLimits,
+  getReferenceDates,
   resolvePackageQuotaDefaults,
   validateAndBuildDateRange,
   validateUserPrompt,
@@ -480,6 +482,32 @@ describe("MAUZO AI — Security, RBAC, Quotas & Production Safety Guards", () =>
     }
 
     expect(estimateGeminiCostUsd(100_000, 20_000)).toBeCloseTo(0.08, 4);
+
+    // Fast-path 1-turn pre-fetch intent routing & RBAC guard
+    const refs = getReferenceDates(new Date("2026-12-14T12:00:00+03:00"));
+    expect(detectFastPathToolIntent("How much have I sold today?", refs, true)?.toolName).toBe(
+      "get_sales_summary",
+    );
+    expect(detectFastPathToolIntent("Nimeuza kiasi gani leo?", refs, true)?.toolName).toBe(
+      "get_sales_summary",
+    );
+    expect(detectFastPathToolIntent("Which products need restocking?", refs, true)?.toolName).toBe(
+      "get_low_stock_products",
+    );
+    expect(detectFastPathToolIntent("Which products are selling best?", refs, true)?.toolName).toBe(
+      "get_top_products",
+    );
+    expect(detectFastPathToolIntent("Give me this week's business report.", refs, true)?.toolName).toBe(
+      "get_business_performance",
+    );
+    expect(detectFastPathToolIntent("Nipe muhtasari wa biashara yangu.", refs, true)?.toolName).toBe(
+      "get_business_performance",
+    );
+    expect(detectFastPathToolIntent("Nimepata faida kiasi gani leo?", refs, true)?.toolName).toBe(
+      "get_profit_summary",
+    );
+    // Cashier cannot pre-fetch profit summary
+    expect(detectFastPathToolIntent("Nimepata faida kiasi gani leo?", refs, false)).toBeNull();
   });
 
   it("verifies zero API key leakage in frontend code, non-deprecated Gemini model, and additive-only SQL migration", () => {
@@ -739,6 +767,17 @@ describe("MAUZO AI — Conversational UI, Bilingual Flows & Sidebar Integration"
 
     await waitFor(() => {
       expect(screen.getByText(/510,000/)).toBeInTheDocument();
+    });
+
+    // Retry must NOT duplicate the user's prompt bubble and must send isRetry: true
+    expect(screen.getAllByText("How much have I sold today?")).toHaveLength(1);
+    expect(mockInvoke).toHaveBeenNthCalledWith(2, "mauzo-ai", {
+      body: {
+        message: "How much have I sold today?",
+        conversationId: null,
+        branchId: "branch-1",
+        isRetry: true,
+      },
     });
   });
 
