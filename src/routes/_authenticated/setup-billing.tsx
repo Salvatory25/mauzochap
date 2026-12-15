@@ -1,12 +1,12 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { CreditCard, CheckCircle2, Package, ArrowRight, Clock, RefreshCw, AlertCircle, Sparkles } from "lucide-react";
+import { CreditCard, CheckCircle2, Package, ArrowLeft, ArrowRight, Clock, RefreshCw, AlertCircle, Sparkles } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   sendPaymentSubmittedEmail,
@@ -67,13 +67,20 @@ const PACKAGES = [
   },
 ];
 
-function SetupBilling() {
+export function SetupBilling() {
   const { business } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [selectedPackage, setSelectedPackage] = useState<string>("kilimanjaro");
   const [paymentRef, setPaymentRef] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const pkg = String(business?.package || "").toLowerCase();
+    if (pkg === "starter" || pkg === "kilimanjaro" || pkg === "serengeti") {
+      setSelectedPackage(pkg);
+    }
+  }, [business?.package]);
 
   // Fetch payments for this business to check pending status
   const { data: payments = [], isLoading: pLoading, refetch: refetchPayments } = useQuery({
@@ -121,11 +128,9 @@ function SetupBilling() {
     );
   };
 
-  // If already approved and not expired, and there's no pending payment verification screen block needed, redirect to dashboard
-  if (business.account_status === "approved" && (!business.expiry_date || new Date(business.expiry_date) > new Date()) && !pendingPayment) {
-    navigate({ to: "/dashboard", replace: true });
-    return null;
-  }
+  const isCurrentlyActive =
+    business.account_status === "approved" &&
+    (!business.expiry_date || new Date(business.expiry_date) > new Date());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,14 +148,21 @@ function SetupBilling() {
       const selectedInfo = PACKAGES.find(p => p.id === selectedPackage);
       if (!selectedInfo) throw new Error("Invalid package");
 
-      // 1. Update business package selection and set account_status to pending (Pending Verification)
+      // 1. Update business package selection.
+      // Keep already-active stores approved while waiting for renewal/upgrade verification so POS stays uninterrupted.
+      const businessUpdatePayload = isCurrentlyActive
+        ? {
+            package: selectedPackage as any,
+          }
+        : {
+            package: selectedPackage as any,
+            account_status: "pending" as const,
+            rejection_reason: null as any,
+          };
+
       const { error: bErr } = await supabase
         .from("businesses")
-        .update({ 
-          package: selectedPackage as any,
-          account_status: "pending",
-          rejection_reason: null as any // Clear any previous rejection reason
-        })
+        .update(businessUpdatePayload)
         .eq("id", business.id);
       
       if (bErr) throw bErr;
@@ -286,6 +298,17 @@ function SetupBilling() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-12">
+      {isCurrentlyActive && (
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Rudi Dashboard / Back to Dashboard</span>
+          </Link>
+        </div>
+      )}
       {isExpired && (
         <div className="bg-destructive/10 text-destructive p-6 rounded-2xl border border-destructive/20 max-w-4xl mx-auto text-center space-y-3">
           <div className="mx-auto h-12 w-12 rounded-full bg-destructive/25 flex items-center justify-center">
