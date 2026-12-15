@@ -45,9 +45,9 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const MAX_TOOL_ROUNDS = 4;
-const MAX_RESPONSE_CHARS = 12_000;
-const REQUEST_TIMEOUT_MS = 45_000;
+const MAX_TOOL_ROUNDS = 2;
+const MAX_RESPONSE_CHARS = 8_000;
+const REQUEST_TIMEOUT_MS = 18_000;
 
 function jsonResponse(body: Record<string, unknown>, status: number = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -1364,7 +1364,7 @@ Deno.serve(async (req: Request) => {
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
-  const configuredModel = Deno.env.get("MAUZO_AI_MODEL") || "gemini-3.8-flash";
+  const configuredModel = Deno.env.get("MAUZO_AI_MODEL") || "gemini-3.5-flash-lite";
   const fastSynthesisModel = Deno.env.get("MAUZO_AI_FAST_MODEL") || "gemini-3.5-flash-lite";
 
   if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
@@ -1745,10 +1745,10 @@ Deno.serve(async (req: Request) => {
       totalOutputTokens += fastUsage.outputTokens;
       finalReplyText = extractAssistantText(fastInteraction);
     } else {
-      // Multi-tool agentic path for complex or custom date-range questions
-      const generationConfig = /flash-lite/i.test(configuredModel)
-        ? { thinking_level: "minimal", max_output_tokens: 900 }
-        : { thinking_level: "low", max_output_tokens: 900 };
+      // Multi-tool agentic path for complex or custom date-range questions (minimal thinking for speed)
+      const generationConfig = /flash-lite|3\.6-flash/i.test(configuredModel)
+        ? { thinking_level: "minimal", max_output_tokens: 750 }
+        : { thinking_level: "low", max_output_tokens: 750 };
 
       let interaction = (await withTimeout(
         ai.interactions.create({

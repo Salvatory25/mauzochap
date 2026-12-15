@@ -531,13 +531,13 @@ describe("MAUZO AI — Security, RBAC, Quotas & Production Safety Guards", () =>
       expect(content).not.toMatch(/AIza[0-9A-Za-z_-]{30,}/);
     }
 
-    // 2. Verify Edge Function uses @google/genai >= 2.3.0, gemini-3.8-flash, and server-side business check
+    // 2. Verify Edge Function uses @google/genai >= 2.3.0, current fast Flash-Lite model, and server-side business check
     const edgeSource = fs.readFileSync(
       path.join(repoRoot, "supabase/functions/mauzo-ai/index.ts"),
       "utf8",
     );
     expect(edgeSource).toContain("npm:@google/genai@^2.3.0");
-    expect(edgeSource).toContain("gemini-3.8-flash");
+    expect(edgeSource).toContain("gemini-3.5-flash-lite");
     expect(edgeSource).not.toContain("@google/generative-ai");
     expect(edgeSource).not.toMatch(/gemini-(?:1\.5|2\.0|2\.5)/);
     expect(edgeSource).toContain('userClient.rpc("current_business_id")');
