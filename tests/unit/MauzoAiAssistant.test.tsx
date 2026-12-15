@@ -705,6 +705,7 @@ describe("MAUZO AI — Conversational UI, Bilingual Flows & Sidebar Integration"
     await waitFor(() => {
       expect(screen.getAllByText("TZS 240,000").length).toBeGreaterThanOrEqual(2);
     });
+    expect(screen.queryByText(/Verified DB:/i)).not.toBeInTheDocument();
 
     expect(mockInvoke).toHaveBeenNthCalledWith(1, "mauzo-ai", {
       body: {

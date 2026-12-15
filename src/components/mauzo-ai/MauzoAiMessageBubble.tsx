@@ -4,7 +4,6 @@ import {
   Bot,
   Check,
   Copy,
-  Database,
   RefreshCw,
   TrendingDown,
   TrendingUp,
@@ -28,19 +27,6 @@ interface MauzoAiMessageBubbleProps {
   onRetry?: (prompt: string) => void;
   isBusy?: boolean;
 }
-
-const TOOL_LABELS: Record<string, string> = {
-  get_sales_summary: "Sales Summary",
-  get_sales_by_period: "Sales Trend",
-  compare_sales_periods: "Period Comparison",
-  get_top_products: "Top Products",
-  get_low_stock_products: "Stock Alerts",
-  get_inventory_summary: "Inventory Health",
-  get_expense_summary: "Expenses",
-  get_profit_summary: "Profitability",
-  get_debt_summary: "Debts & Payables",
-  get_business_performance: "Business Scorecard",
-};
 
 function renderFormattedLine(line: string, idx: number) {
   const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
@@ -180,7 +166,6 @@ export function MauzoAiMessageBubble({
   }
 
   const structured = message.structured_data;
-  const tools = message.tools_used ?? [];
 
   return (
     <div className="flex items-start gap-2.5 sm:gap-3">
@@ -353,21 +338,8 @@ export function MauzoAiMessageBubble({
             </div>
           )}
 
-          {/* Action Bar: Verified Tools Provenance, Copy, Retry */}
-          <div className="mt-3 pt-2.5 border-t border-border/60 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {tools.length > 0 && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-md">
-                  <Database className="h-3 w-3 text-emerald-600" />
-                  <span>
-                    Verified DB:{" "}
-                    {tools.map((t) => TOOL_LABELS[t] || t).join(", ")}
-                  </span>
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 ml-auto">
+          {/* Action Bar: Copy & Retry */}
+          <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-end gap-1.5">
               {message.isError && message.retryPrompt && onRetry && (
                 <Button
                   type="button"
@@ -401,7 +373,6 @@ export function MauzoAiMessageBubble({
                   )}
                 </button>
               )}
-            </div>
           </div>
         </div>
       </div>

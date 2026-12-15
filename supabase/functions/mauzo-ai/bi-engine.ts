@@ -935,7 +935,7 @@ export function computeProfitSummary(
     );
   }
   limitations.push(
-    "COGS is calculated from each product's recorded buying cost (`products.cost`) multiplied by sold quantity on completed sales; cancelled/voided sales and pending proforma invoices are excluded from revenue.",
+    "Cost of goods sold is calculated from each product's recorded buying cost multiplied by sold quantity on completed sales; cancelled/voided sales and pending proforma invoices are excluded from revenue.",
   );
 
   return {
