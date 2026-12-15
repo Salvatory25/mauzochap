@@ -715,10 +715,11 @@ describe("MAUZO AI — Conversational UI, Bilingual Flows & Sidebar Integration"
       },
     });
 
-    // Send contextual follow-up "Na jana je?"
-    const textarea = screen.getByPlaceholderText(/Uliza kuhusu mauzo/i);
-    fireEvent.change(textarea, { target: { value: "Na jana je?" } });
-    fireEvent.click(screen.getByRole("button", { name: /Send message to MAUZO AI/i }));
+    // Free-text composer is intentionally removed; users click preset quick-question options
+    expect(screen.queryByPlaceholderText(/Uliza kuhusu mauzo/i)).not.toBeInTheDocument();
+
+    // Click another preset question from the quick-questions bar and confirm conversationId is preserved
+    fireEvent.click(screen.getByText("Which products need restocking?"));
 
     await waitFor(() => {
       expect(screen.getByText(/yamepanda kwa/i)).toBeInTheDocument();
@@ -726,7 +727,7 @@ describe("MAUZO AI — Conversational UI, Bilingual Flows & Sidebar Integration"
 
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "mauzo-ai", {
       body: {
-        message: "Na jana je?",
+        message: "Which products need restocking?",
         conversationId: "conv-sw-1",
         branchId: "branch-1",
       },
@@ -770,8 +771,8 @@ describe("MAUZO AI — Conversational UI, Bilingual Flows & Sidebar Integration"
       expect(screen.getByText(/510,000/)).toBeInTheDocument();
     });
 
-    // Retry must NOT duplicate the user's prompt bubble and must send isRetry: true
-    expect(screen.getAllByText("How much have I sold today?")).toHaveLength(1);
+    // Retry must NOT duplicate the user's prompt bubble (1 <p> bubble + 1 quick-question <button>) and must send isRetry: true
+    expect(screen.getAllByText("How much have I sold today?")).toHaveLength(2);
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "mauzo-ai", {
       body: {
         message: "How much have I sold today?",

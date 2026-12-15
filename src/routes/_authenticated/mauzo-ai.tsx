@@ -7,7 +7,6 @@ import {
   History,
   Loader2,
   Plus,
-  Send,
   ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -35,6 +34,7 @@ import {
   fetchMauzoAiQuotaStatus,
   listMauzoAiConversations,
   loadMauzoAiMessages,
+  MAUZO_AI_SUGGESTED_QUESTIONS,
   sendMauzoAiMessage,
   type MauzoAiMessage,
 } from "@/lib/mauzo-ai";
@@ -104,7 +104,6 @@ export function MauzoAiPage() {
 
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MauzoAiMessage[]>([]);
-  const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isLoadingThread, setIsLoadingThread] = useState(false);
@@ -113,7 +112,6 @@ export function MauzoAiPage() {
 
   const sendingGuardRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const activeBranchName = useMemo(() => {
     if (!branchId) return null;
@@ -160,7 +158,6 @@ export function MauzoAiPage() {
     setActiveConversationId(null);
     setMessages([]);
     setMobileHistoryOpen(false);
-    textareaRef.current?.focus();
   }, []);
 
   const handleSelectConversation = useCallback(
@@ -211,9 +208,6 @@ export function MauzoAiPage() {
       const isRetry = options?.isRetry === true;
       sendingGuardRef.current = true;
       setIsSending(true);
-      if (!isRetry) {
-        setInput("");
-      }
 
       const optimisticUserMsg: MauzoAiMessage = {
         id: `local-user-${Date.now()}`,
@@ -285,18 +279,6 @@ export function MauzoAiPage() {
     },
     [activeConversationId, branchId, business?.id, qc, refetchQuota],
   );
-
-  const handleFormSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    void submitPrompt(input);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void submitPrompt(input);
-    }
-  };
 
   if (!business) {
     return (
@@ -447,41 +429,29 @@ export function MauzoAiPage() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Composer Bar */}
-          <form
-            onSubmit={handleFormSubmit}
-            className="border-t border-border bg-card p-3 sm:px-5 sm:py-3.5 shrink-0"
-          >
-            <div className="flex items-end gap-2 max-w-4xl mx-auto">
-              <textarea
-                ref={textareaRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                rows={1}
-                maxLength={2000}
-                disabled={isSending}
-                placeholder="Uliza kuhusu mauzo, faida, stoo au madeni... / Ask about sales, profit, stock, or debts..."
-                className="flex-1 resize-none rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-[42px] max-h-32 disabled:opacity-60"
-              />
-              <Button
-                type="submit"
-                disabled={isSending || !input.trim()}
-                className="h-[42px] px-4 rounded-xl shrink-0 gap-1.5"
-                aria-label="Send message to MAUZO AI"
-              >
-                {isSending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-                <span className="hidden sm:inline font-semibold">Send</span>
-              </Button>
+          {/* Quick-Questions Bar (Preset Questions Only — No Free-Text Input) */}
+          {messages.length > 0 && (
+            <div className="border-t border-border bg-card px-3 py-3 sm:px-5 shrink-0">
+              <div className="max-w-4xl mx-auto space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Quick Questions / Chagua Swali Lingine
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {MAUZO_AI_SUGGESTED_QUESTIONS.map((item) => (
+                    <button
+                      key={item.prompt}
+                      type="button"
+                      disabled={isSending}
+                      onClick={() => void submitPrompt(item.prompt)}
+                      className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary/50 hover:bg-muted/50 transition-colors disabled:opacity-50 disabled:pointer-events-none"
+                    >
+                      {item.prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-            <p className="text-[10px] text-muted-foreground text-center mt-1.5">
-              MAUZO AI reads live MauzoChap records in read-only mode. Verify critical accounting decisions against official reports.
-            </p>
-          </form>
+          )}
         </div>
       </div>
 
