@@ -54,6 +54,10 @@ describe("SetupBilling — Boresha / Lipia Kifurushi Direct Billing Access", () 
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(screen.getByText(/Vifurushi vya MauzoChap \/ Subscription Plans/i)).toBeInTheDocument();
     expect(screen.getByText(/Payment Details/i)).toBeInTheDocument();
+    expect(screen.getByText(/CRDB Bank:/i)).toBeInTheDocument();
+    expect(screen.getByText("0152000A01Y00")).toBeInTheDocument();
+    expect(screen.queryByText(/Mix By Yass/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("0674673494")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Submit Payment for Verification/i })).toBeInTheDocument();
     expect(screen.getByText(/Rudi Dashboard \/ Back to Dashboard/i)).toBeInTheDocument();
   });
