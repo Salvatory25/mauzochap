@@ -47,6 +47,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/use-auth";
 import { recordSupportAuditEventRpc } from "@/lib/support-session";
 import { SupportSessionBanner } from "@/components/SupportSessionBanner";
+import { FestiveGreetingBanner } from "@/components/FestiveSeasonDecor";
 import { useLang, useT } from "@/lib/i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -622,6 +623,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <main className="flex-1 min-w-0 w-full lg:pl-64 pt-16 lg:pt-0 bg-muted/20 overflow-x-hidden">
+        <FestiveGreetingBanner lang={lang} />
         {isSuperAdmin && isSupportMode && supportSession && <SupportSessionBanner />}
         <div className="px-3 py-4 sm:px-6 sm:py-6 lg:p-8 max-w-7xl mx-auto pb-10 sm:pb-8 w-full min-w-0">
           {!isSuperAdmin && business?.expiry_date && (() => {

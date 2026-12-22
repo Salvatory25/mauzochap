@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Menu, X, ArrowRight } from "lucide-react";
 import { Lang } from "@/lib/i18n";
 import { LandingTranslation } from "./landing-i18n";
+import { FestiveGreetingBanner } from "@/components/FestiveSeasonDecor";
 
 interface HomepageHeaderProps {
   t: LandingTranslation;
@@ -31,12 +32,18 @@ export function HomepageHeader({
   const closeMenu = () => setMobileMenuOpen(false);
 
   return (
-    <header
-      className={`sticky top-0 z-40 transition-all duration-200 ${scrolled
-        ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-purple-100 py-3"
-        : "bg-white/90 backdrop-blur-sm border-b border-purple-50 py-4"
-        }`}
-    >
+    <>
+      <FestiveGreetingBanner
+        lang={lang}
+        onAction={onOpenRegisterModal}
+        actionLabel={lang === "sw" ? "Anza Bure Leo" : "Start Free Trial"}
+      />
+      <header
+        className={`sticky top-0 z-40 transition-all duration-200 ${scrolled
+          ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-purple-100 py-3"
+          : "bg-white/90 backdrop-blur-sm border-b border-purple-50 py-4"
+          }`}
+      >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between">
         {/* Brand: MauzoChap with official logo icon */}
         <Link
@@ -238,5 +245,6 @@ export function HomepageHeader({
         </div>
       )}
     </header>
+    </>
   );
 }

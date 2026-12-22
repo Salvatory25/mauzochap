@@ -16,6 +16,7 @@ import { reportAppError } from "../lib/app-error-reporting";
 import { supabase } from "@/integrations/supabase/client";
 import { AuthProvider } from "@/lib/use-auth";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
+import { FestiveLightsAndSnowOverlay } from "@/components/FestiveSeasonDecor";
 
 function NotFoundComponent() {
   return (
@@ -176,6 +177,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <FestiveLightsAndSnowOverlay />
         <Outlet />
         <Toaster position="top-right" richColors />
         <PwaInstallPrompt />
