@@ -506,8 +506,27 @@ describe("MAUZO AI — Security, RBAC, Quotas & Production Safety Guards", () =>
     expect(detectFastPathToolIntent("Nimepata faida kiasi gani leo?", refs, true)?.toolName).toBe(
       "get_profit_summary",
     );
-    // Cashier cannot pre-fetch profit summary
+    expect(detectFastPathToolIntent("Faida yangu ya mwezi huu ni kiasi gani?", refs, true)?.toolName).toBe(
+      "get_profit_summary",
+    );
+    expect(detectFastPathToolIntent("Wateja gani wanadaiwa na kiasi gani?", refs, true)?.toolName).toBe(
+      "get_debt_summary",
+    );
+    expect(detectFastPathToolIntent("Matumizi yangu ya mwezi huu ni kiasi gani?", refs, true)?.toolName).toBe(
+      "get_expense_summary",
+    );
+    expect(detectFastPathToolIntent("Compare today's sales with yesterday.", refs, true)?.toolName).toBe(
+      "compare_sales_periods",
+    );
+    expect(detectFastPathToolIntent("Which products have not sold recently?", refs, true)?.toolName).toBe(
+      "get_inventory_summary",
+    );
+    expect(detectFastPathToolIntent("Ni bidhaa zipi haziuziki hivi karibuni?", refs, true)?.toolName).toBe(
+      "get_inventory_summary",
+    );
+    // Cashier cannot pre-fetch profit or debt summaries
     expect(detectFastPathToolIntent("Nimepata faida kiasi gani leo?", refs, false)).toBeNull();
+    expect(detectFastPathToolIntent("Wateja gani wanadaiwa na kiasi gani?", refs, false)).toBeNull();
   });
 
   it("verifies zero API key leakage in frontend code, non-deprecated Gemini model, and additive-only SQL migration", () => {
@@ -649,7 +668,7 @@ describe("MAUZO AI — Conversational UI, Bilingual Flows & Sidebar Integration"
     expect(
       screen.getByText("Your intelligent business assistant. Ask me anything about your business."),
     ).toBeInTheDocument();
-    expect(MAUZO_AI_SUGGESTED_QUESTIONS).toHaveLength(6);
+    expect(MAUZO_AI_SUGGESTED_QUESTIONS).toHaveLength(12);
 
     for (const q of MAUZO_AI_SUGGESTED_QUESTIONS) {
       expect(screen.getByText(q.prompt)).toBeInTheDocument();

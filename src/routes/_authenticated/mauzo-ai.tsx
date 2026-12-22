@@ -32,9 +32,9 @@ import {
 import {
   deleteMauzoAiConversation,
   fetchMauzoAiQuotaStatus,
+  getSuggestedQuestionsForRole,
   listMauzoAiConversations,
   loadMauzoAiMessages,
-  MAUZO_AI_SUGGESTED_QUESTIONS,
   sendMauzoAiMessage,
   type MauzoAiMessage,
 } from "@/lib/mauzo-ai";
@@ -396,6 +396,7 @@ export function MauzoAiPage() {
               <MauzoAiWelcome
                 businessName={business.business_name}
                 branchName={activeBranchName}
+                isManager={isManager}
                 onSelectQuestion={(prompt) => void submitPrompt(prompt)}
                 disabled={isSending}
               />
@@ -437,7 +438,7 @@ export function MauzoAiPage() {
                   Quick Questions / Chagua Swali Lingine
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {MAUZO_AI_SUGGESTED_QUESTIONS.map((item) => (
+                  {getSuggestedQuestionsForRole(isManager).map((item) => (
                     <button
                       key={item.prompt}
                       type="button"

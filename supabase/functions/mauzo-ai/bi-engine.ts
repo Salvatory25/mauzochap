@@ -1181,7 +1181,7 @@ export function detectFastPathToolIntent(
   if (
     isFinancialAuthorized &&
     (/\b(debt|debts|owe|owing|receivable|unpaid\s+invoice)\b/.test(q) ||
-      /\b(madeni|deni|wanaodaiwa|wadaiwa)\b/.test(q))
+      /\b(madeni|deni|wanaodaiwa|wanadaiwa|wadaiwa)\b/.test(q))
   ) {
     return { toolName: "get_debt_summary", args: { limit: 12 } };
   }

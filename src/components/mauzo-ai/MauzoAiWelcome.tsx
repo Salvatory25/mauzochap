@@ -1,9 +1,10 @@
 import { Bot, ArrowUpRight, ShieldCheck } from "lucide-react";
-import { MAUZO_AI_SUGGESTED_QUESTIONS } from "@/lib/mauzo-ai";
+import { getSuggestedQuestionsForRole } from "@/lib/mauzo-ai";
 
 interface MauzoAiWelcomeProps {
   businessName?: string | null;
   branchName?: string | null;
+  isManager?: boolean;
   onSelectQuestion: (prompt: string) => void;
   disabled?: boolean;
 }
@@ -11,9 +12,11 @@ interface MauzoAiWelcomeProps {
 export function MauzoAiWelcome({
   businessName,
   branchName,
+  isManager = true,
   onSelectQuestion,
   disabled,
 }: MauzoAiWelcomeProps) {
+  const questions = getSuggestedQuestionsForRole(isManager);
   return (
     <div className="flex flex-col items-center justify-center py-6 sm:py-10 px-3 sm:px-6 max-w-3xl mx-auto w-full">
       <div className="w-12 h-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-sm mb-4">
@@ -51,7 +54,7 @@ export function MauzoAiWelcome({
           Suggested Questions / Maswali ya Kuanzia
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {MAUZO_AI_SUGGESTED_QUESTIONS.map((item) => (
+          {questions.map((item) => (
             <button
               key={item.prompt}
               type="button"

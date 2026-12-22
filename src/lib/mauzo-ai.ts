@@ -90,6 +90,7 @@ export const MAUZO_AI_SUGGESTED_QUESTIONS: ReadonlyArray<{
   prompt: string;
   lang: "en" | "sw";
   category: string;
+  requiresManager?: boolean;
 }> = [
   {
     prompt: "How much have I sold today?",
@@ -121,7 +122,46 @@ export const MAUZO_AI_SUGGESTED_QUESTIONS: ReadonlyArray<{
     lang: "sw",
     category: "Muhtasari",
   },
+  {
+    prompt: "Faida yangu ya mwezi huu ni kiasi gani?",
+    lang: "sw",
+    category: "Faida",
+    requiresManager: true,
+  },
+  {
+    prompt: "Wateja gani wanadaiwa na kiasi gani?",
+    lang: "sw",
+    category: "Madeni",
+    requiresManager: true,
+  },
+  {
+    prompt: "Matumizi yangu ya mwezi huu ni kiasi gani?",
+    lang: "sw",
+    category: "Matumizi",
+    requiresManager: true,
+  },
+  {
+    prompt: "Compare today's sales with yesterday.",
+    lang: "en",
+    category: "Comparison",
+  },
+  {
+    prompt: "Which products have not sold recently?",
+    lang: "en",
+    category: "Slow Stock",
+  },
+  {
+    prompt: "Ni bidhaa zipi haziuziki hivi karibuni?",
+    lang: "sw",
+    category: "Stoo",
+  },
 ];
+
+export function getSuggestedQuestionsForRole(isManager: boolean) {
+  return MAUZO_AI_SUGGESTED_QUESTIONS.filter(
+    (q) => !q.requiresManager || isManager,
+  );
+}
 
 // Untyped table accessor for additive AI tables prior to types regeneration
 const dbAny = supabase as unknown as {
